@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:bankdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  batch:
+    jdbc:
+      initialize-schema: never
+  sql:
+    init:
+      platform: h2
+
+server:
+  port: 8080
+
+customer.pagination.size: 20
+customer.default.sortBy: trxDateTime
+logging:
+  level:
+    org.springframework.batch.core.step.item.FaultTolerantChunkProcessor: ERROR
+    org.springframework.retry.support.RetryTemplate: ERROR
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    prometheus:
+      enabled: true

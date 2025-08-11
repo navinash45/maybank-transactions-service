@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BatchConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">maybank-transactions-service</a> &gt; <a href="index.source.html" class="el_package">com.maybank.config</a> &gt; <span class="el_source">BatchConfig.java</span></div><h1>BatchConfig.java</h1><pre class="source lang-java linenums">package com.maybank.config;
+
+import jakarta.persistence.EntityManagerFactory;
+
+import org.springframework.batch.core.ItemWriteListener;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.SkipListener;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.Chunk;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.database.JpaItemWriter;
+import org.springframework.batch.item.file.FlatFileItemReader;
+import org.springframework.batch.item.file.LineMapper;
+import org.springframework.batch.item.file.mapping.DefaultLineMapper;
+import org.springframework.batch.item.file.transform.DelimitedLineTokenizer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import com.maybank.entity.TransactionDetails;
+import com.maybank.repository.TransactionRepository;
+
+@Configuration
+@EnableBatchProcessing
+public class BatchConfig {
+
+	private final EntityManagerFactory emf;
+
+<span class="fc" id="L39">	public BatchConfig(EntityManagerFactory emf) {</span>
+<span class="fc" id="L40">		this.emf = emf;</span>
+<span class="fc" id="L41">	}</span>
+
+	@Autowired
+	private TransactionRepository transactionRepository;
+
+	@Autowired
+	private CustomerTransactionManagementMetrics batchMetrics;
+
+	@Autowired
+	private JobDurationListener jobDurationListener;
+
+	@Bean
+	public FlatFileItemReader&lt;TransactionDetails&gt; reader() {
+<span class="fc" id="L54">		FlatFileItemReader&lt;TransactionDetails&gt; reader = new FlatFileItemReader&lt;&gt;();</span>
+<span class="fc" id="L55">		reader.setResource(new ClassPathResource(&quot;data/dataSource.txt&quot;));</span>
+<span class="fc" id="L56">		reader.setLinesToSkip(1);</span>
+<span class="fc" id="L57">		reader.setLineMapper(lineMapper());</span>
+<span class="fc" id="L58">		return reader;</span>
+	}
+
+	@Bean
+	public LineMapper&lt;TransactionDetails&gt; lineMapper() {
+<span class="fc" id="L63">		DefaultLineMapper&lt;TransactionDetails&gt; lm = new DefaultLineMapper&lt;&gt;();</span>
+<span class="fc" id="L64">		DelimitedLineTokenizer tokenizer = new DelimitedLineTokenizer(&quot;|&quot;);</span>
+<span class="fc" id="L65">		tokenizer.setNames(&quot;accountNumber&quot;, &quot;trxAmount&quot;, &quot;description&quot;, &quot;trxDate&quot;, &quot;trxTime&quot;, &quot;customerId&quot;);</span>
+<span class="fc" id="L66">		lm.setFieldSetMapper(new CustomerFieldSetMapper());</span>
+<span class="fc" id="L67">		lm.setLineTokenizer(tokenizer);</span>
+<span class="fc" id="L68">		return lm;</span>
+	}
+
+	@Bean
+	public JpaItemWriter&lt;TransactionDetails&gt; writer() {
+<span class="fc" id="L73">		JpaItemWriter&lt;TransactionDetails&gt; writer = new JpaItemWriter&lt;&gt;();</span>
+<span class="fc" id="L74">		writer.setEntityManagerFactory(emf);</span>
+<span class="fc" id="L75">		return writer;</span>
+	}
+
+	@Bean
+	public TaskExecutor taskExecutor() {
+<span class="fc" id="L80">		ThreadPoolTaskExecutor tx = new ThreadPoolTaskExecutor();</span>
+<span class="fc" id="L81">		tx.setCorePoolSize(8);</span>
+<span class="fc" id="L82">		tx.setMaxPoolSize(16);</span>
+<span class="fc" id="L83">		tx.setQueueCapacity(100);</span>
+<span class="fc" id="L84">		tx.initialize();</span>
+<span class="fc" id="L85">		return tx;</span>
+	}
+
+	@Bean
+	public Step step1(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+<span class="fc" id="L90">		return new StepBuilder(&quot;step1&quot;, jobRepository)</span>
+<span class="fc" id="L91">				.&lt;TransactionDetails, TransactionDetails&gt;chunk(1000, transactionManager).reader(reader())</span>
+<span class="fc" id="L92">				.processor(duplicateFilteringProcessor(transactionRepository, batchMetrics)).writer(writer())</span>
+<span class="fc" id="L93">				.listener(new ItemWriteListener&lt;TransactionDetails&gt;() {</span>
+					@Override
+					public void beforeWrite(Chunk&lt;? extends TransactionDetails&gt; items) {
+<span class="nc" id="L96">					}</span>
+
+					@Override
+					public void afterWrite(Chunk&lt;? extends TransactionDetails&gt; items) {
+<span class="nc" id="L100">						batchMetrics.incrementProcessed(items.size());</span>
+<span class="nc" id="L101">					}</span>
+
+					@Override
+					public void onWriteError(Exception exception, Chunk&lt;? extends TransactionDetails&gt; items) {
+<span class="nc" id="L105">					}</span>
+<span class="fc" id="L106">				}).faultTolerant().skip(DataIntegrityViolationException.class)</span>
+<span class="fc" id="L107">				.skip(org.hibernate.exception.ConstraintViolationException.class)</span>
+				// .skip(org.h2.jdbc.JdbcSQLIntegrityConstraintViolationException.class)
+<span class="fc" id="L109">				.skip(org.springframework.dao.DuplicateKeyException.class).skipLimit(Integer.MAX_VALUE)</span>
+<span class="fc" id="L110">				.listener(new SkipListener&lt;TransactionDetails, TransactionDetails&gt;() {</span>
+					@Override
+					public void onSkipInRead(Throwable t) {
+<span class="nc" id="L113">					}</span>
+
+					@Override
+					public void onSkipInWrite(TransactionDetails item, Throwable t) {
+<span class="nc" id="L117">						batchMetrics.incrementDuplicatesSkipped();</span>
+<span class="nc" id="L118">						System.out.println(&quot;Skipping item due to exception: &quot; + t.getClass().getName());</span>
+<span class="nc" id="L119">					}</span>
+
+					@Override
+					public void onSkipInProcess(TransactionDetails item, Throwable t) {
+<span class="nc" id="L123">					}</span>
+<span class="fc" id="L124">				}).taskExecutor(taskExecutor()).build();</span>
+	}
+
+	@Bean
+	public Job importJob(JobRepository jobRepository, Step step1) {
+<span class="nc" id="L129">		return new JobBuilder(&quot;importJob&quot;, jobRepository).listener(jobDurationListener)</span>
+<span class="nc" id="L130">				.incrementer(new RunIdIncrementer()).start(step1).build();</span>
+	}
+
+	// Duplicate filtering processor
+	@Bean
+	public ItemProcessor&lt;TransactionDetails, TransactionDetails&gt; duplicateFilteringProcessor(TransactionRepository repo,
+			CustomerTransactionManagementMetrics metrics) {
+<span class="fc" id="L137">		return item -&gt; {</span>
+<span class="nc" id="L138">			boolean exists = repo.existsByAccountNumberAndCustomerIdAndTrxDateTimeAndTrxAmountAndDescription(</span>
+<span class="nc" id="L139">					item.getAccountNumber(), item.getCustomerId(), item.getTrxDateTime(), item.getTrxAmount(),</span>
+<span class="nc" id="L140">					item.getDescription());</span>
+<span class="nc bnc" id="L141" title="All 2 branches missed.">			if (exists) {</span>
+<span class="nc" id="L142">				metrics.incrementDuplicatesSkipped();</span>
+<span class="nc" id="L143">				return null;</span>
+			}
+<span class="nc" id="L145">			return item;</span>
+		};
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.10.202304240956</span></div></body></html>

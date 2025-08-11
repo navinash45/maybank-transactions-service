@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TransactionController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">maybank-transactions-service</a> &gt; <a href="index.source.html" class="el_package">com.maybank.controller</a> &gt; <span class="el_source">TransactionController.java</span></div><h1>TransactionController.java</h1><pre class="source lang-java linenums">package com.maybank.controller;
+
+import com.maybank.dto.TransactionDTO;
+import com.maybank.dto.UpdateDescriptionRequest;
+import com.maybank.service.TransactionService;
+
+import io.swagger.v3.oas.annotations.Operation;
+
+import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping(&quot;/api/v1/transactions&quot;)
+public class TransactionController {
+
+	private final TransactionService transactionService;
+
+<span class="fc" id="L19">	public TransactionController(TransactionService transactionService) {</span>
+<span class="fc" id="L20">		this.transactionService = transactionService;</span>
+<span class="fc" id="L21">	}</span>
+
+	@GetMapping
+	@Operation(summary = &quot;Search transactions with pagination&quot;)
+	public ResponseEntity&lt;?&gt; list(@RequestParam(defaultValue = &quot;0&quot;) int page,
+			@RequestParam(required = false) String customerId, @RequestParam(required = false) String accountNumber,
+			@RequestParam(required = false) String description, @RequestParam(required = false) String sortBy,
+			@RequestParam(required = false) String sortDirection) {
+<span class="fc" id="L29">		Page&lt;TransactionDTO&gt; customerDTOs = transactionService.findCustomersMatchingCriteria(customerId, accountNumber,</span>
+				description, page, sortBy, sortDirection);
+<span class="fc" id="L31">		return ResponseEntity.ok(customerDTOs);</span>
+	}
+
+	@GetMapping(&quot;/{id}&quot;)
+	@Operation(summary = &quot;Retrieve Transaction by ID&quot;)
+	public ResponseEntity&lt;TransactionDTO&gt; getOne(@PathVariable Long id) {
+<span class="fc" id="L37">		return ResponseEntity.ok(transactionService.getById(id));</span>
+	}
+
+	@PutMapping(&quot;/{id}/description&quot;)
+	@Operation(summary = &quot;Update description by ID&quot;)
+	public ResponseEntity&lt;TransactionDTO&gt; update(@PathVariable Long id, @RequestBody UpdateDescriptionRequest req) {
+<span class="fc" id="L43">		TransactionDTO updated = transactionService.updateDescription(id, req);</span>
+<span class="fc" id="L44">		return ResponseEntity.ok(updated);</span>
+	}
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.10.202304240956</span></div></body></html>
